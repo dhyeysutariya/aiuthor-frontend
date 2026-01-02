@@ -8,8 +8,7 @@ import { AuthService } from '../../services/auth.service';
   selector: 'app-dashboard',
   standalone: true,
   imports: [
-    CommonModule,
-    RouterLink   // ✅ REQUIRED for [routerLink] in standalone
+    CommonModule,   
   ],
   template: `
     <div>
@@ -20,9 +19,15 @@ import { AuthService } from '../../services/auth.service';
 
       <ul *ngIf="documents.length; else empty">
         <li *ngFor="let doc of documents">
-          <a [routerLink]="['/document', doc.id]">
-            {{ doc.file?.split('/')!.pop() || 'Untitled document' }}
-          </a>
+          <ng-container *ngIf="forbiddenDocId !== doc.id; else forbidden">
+            <a href="#" (click)="openDocument(doc.id, $event)">
+              {{ doc.file?.split('/')!.pop() || 'Untitled document' }}
+            </a>
+          </ng-container>
+
+          <ng-template #forbidden>
+            <span style="color:red;">Forbidden</span>
+          </ng-template>
         </li>
       </ul>
 
@@ -35,6 +40,7 @@ import { AuthService } from '../../services/auth.service';
 export class DashboardComponent implements OnInit {
   me: { username: string } | null = null;
   documents: Array<{ id: string; file?: string }> = [];
+  forbiddenDocId: string | null = null;
 
   constructor(
     private auth: AuthService,
@@ -58,12 +64,30 @@ export class DashboardComponent implements OnInit {
     this.http
       .get<Array<{ id: string; file?: string }>>(
         'http://localhost:8000/api/documents/',
-        { withCredentials: true } // ✅ sends aiuthor-access cookie
+        { withCredentials: true }
       )
       .subscribe({
         next: docs => (this.documents = docs),
         error: err => console.error('Failed to load documents', err)
       });
+  }
+
+  openDocument(documentId: string, event: Event): void {
+    event.preventDefault();
+
+    this.http.get(
+      `http://localhost:8000/api/documents/onlyoffice/config/${documentId}/`,
+      { withCredentials: true }
+    ).subscribe({
+      next: () => {
+        this.router.navigate(['/document', documentId]);
+      },
+      error: err => {
+        if (err.status === 403) {
+          this.forbiddenDocId = documentId;
+        }
+      }
+    });
   }
 
   logout(): void {
